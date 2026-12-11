@@ -48,6 +48,13 @@ builder.Services.AddAntiforgery(options =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    // Device routes use separate IP-based development throttles.
+    options.AddPolicy("device-pair", http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
+    options.AddPolicy("device-ingest", http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
     options.AddPolicy("identity-login", http => RateLimitPartition.GetFixedWindowLimiter(
         http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions
@@ -130,7 +137,9 @@ app.Use(async (context, next) =>
     if (context.Request.Path.StartsWithSegments("/api/auth") ||
         context.Request.Path.StartsWithSegments("/api/vehicles") ||
         context.Request.Path.StartsWithSegments("/api/workspaces") ||
-        context.Request.Path.StartsWithSegments("/api/drivers"))
+        context.Request.Path.StartsWithSegments("/api/drivers") ||
+        context.Request.Path.StartsWithSegments("/api/connectivity") ||
+        context.Request.Path.StartsWithSegments("/api/device-gateway"))
         context.Response.Headers.CacheControl = "no-store";
     await next(context);
 });
@@ -143,6 +152,14 @@ app.UseRateLimiter();
 app.Use(async (context, next) =>
 {
     var request = context.Request;
+    if (context.GetEndpoint()?.Metadata.GetMetadata<DeviceCredentialEndpoint>() is not null)
+    {
+        // The gateway does not trust browser sessions; each request authenticates its own credential.
+        var limit = context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+        if (limit is { IsReadOnly: false }) limit.MaxRequestBodySize = 8192;
+        await next(context);
+        return;
+    }
     if (request.Path.StartsWithSegments("/api") &&
         !HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method) &&
         !HttpMethods.IsOptions(request.Method))
@@ -231,5 +248,6 @@ app.MapIdentityEndpoints();
 app.MapVehicleRegistryEndpoints();
 app.MapWorkspaceEndpoints();
 app.MapDriverDirectoryEndpoints();
+app.MapDeviceGatewayEndpoints();
 
 app.Run();

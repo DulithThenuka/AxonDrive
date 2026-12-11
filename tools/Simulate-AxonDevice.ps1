@@ -1,0 +1,46 @@
+# Development-only simulator. No vehicle hardware, vehicle commands or real sensor data.
+# Run against the loopback backend. Credentials are held in process memory only.
+$ErrorActionPreference = 'Stop'
+$base = 'http://127.0.0.1:5080/api/device-gateway'
+$id = [Guid]::Parse((Read-Host 'Enter device ID').Trim())
+$secure = Read-Host 'Enter one-time pairing code' -AsSecureString
+$ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+try {
+    $code = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr).Trim()
+    if ($code -notmatch '^[0-9a-fA-F]{64}$') { throw 'Invalid pairing code format.' }
+    $body = @{ code = $code } | ConvertTo-Json -Compress
+    try { $pair = Invoke-RestMethod -Uri "$base/$id/pair" -Method Post -ContentType 'application/json' -Body $body -MaximumRedirection 0 -TimeoutSec 15 }
+    catch { throw 'Pairing failed. Verify the local API, device ID and unused code. If the result is uncertain, revoke the device and provision again.' }
+} finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
+    $secure.Dispose()
+    $code = $null
+    $body = $null
+}
+if ($pair.kind -ne 'Simulator' -or !$pair.deviceToken) { throw 'Use a Simulator device only. Revoke the paired device if the wrong kind was selected.' }
+$headers = @{ Authorization = "Bearer $($pair.deviceToken)" }
+$pair = $null
+Write-Host 'Simulator paired. Sending synthetic readings every 10 seconds. Ctrl+C stops it.' -ForegroundColor Green
+$seq = 1
+try {
+    while ($true) {
+        $speed = Get-Random -Minimum 0 -Maximum 101
+        $sample = @{
+            sequence = $seq
+            speedKph = $speed
+            engineRpm = 800 + $speed * 22
+            coolantCelsius = (Get-Random -Minimum 780 -Maximum 981) / 10.0
+            batteryVolts = (Get-Random -Minimum 132 -Maximum 145) / 10.0
+        } | ConvertTo-Json -Compress
+        try {
+            $null = Invoke-RestMethod -Uri "$base/$id/heartbeat" -Method Post -Headers $headers -MaximumRedirection 0 -TimeoutSec 15
+            $null = Invoke-RestMethod -Uri "$base/$id/telemetry" -Method Post -Headers $headers -ContentType 'application/json' -Body $sample -MaximumRedirection 0 -TimeoutSec 15
+        } catch { throw 'Gateway request failed. The simulator has stopped. Refresh Connectivity; revoke and provision again to restart with a new credential.' }
+        Write-Host "$(Get-Date -Format HH:mm:ss) | synthetic sample $seq accepted | $speed km/h"
+        $seq++
+        Start-Sleep -Seconds 10
+    }
+} finally {
+    $headers.Clear()
+    Write-Host 'Simulator stopped. Revoke its device credential in Connectivity before starting a new session.'
+}
