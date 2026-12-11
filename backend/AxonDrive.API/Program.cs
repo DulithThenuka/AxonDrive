@@ -31,6 +31,7 @@ if (string.IsNullOrWhiteSpace(connectionString))
 builder.Configuration["ConnectionStrings:FleetProDatabase"] = connectionString;
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
+builder.Services.AddScoped<IVehicleService, VehicleService>();
 
 builder.Services.AddAntiforgery(options =>
 {
@@ -95,6 +96,18 @@ builder.Services
 
 builder.Services.AddAuthorization(options =>
 {
+    // Legacy vehicles are fleet-wide, not owner-scoped. Deny access until an
+    // administrator explicitly configures the trusted fleet-wide role.
+    options.AddPolicy("FleetRegistryRead", policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        var role = builder.Configuration["AxonDrive:FleetAccess:Role"]?.Trim();
+        if (string.IsNullOrWhiteSpace(role))
+            policy.RequireAssertion(_ => false);
+        else
+            policy.RequireRole(role);
+    });
+
     options.FallbackPolicy =
         new AuthorizationPolicyBuilder()
             .RequireAuthenticatedUser()
@@ -112,7 +125,8 @@ app.UseRouting();
 // Never cache authentication responses, including 401 and 429 responses.
 app.Use(async (context, next) =>
 {
-    if (context.Request.Path.StartsWithSegments("/api/auth"))
+    if (context.Request.Path.StartsWithSegments("/api/auth") ||
+        context.Request.Path.StartsWithSegments("/api/vehicles"))
         context.Response.Headers.CacheControl = "no-store";
     await next(context);
 });
@@ -210,5 +224,6 @@ if (app.Environment.IsDevelopment())
 
 // Authentication endpoints
 app.MapIdentityEndpoints();
+app.MapVehicleRegistryEndpoints();
 
 app.Run();
