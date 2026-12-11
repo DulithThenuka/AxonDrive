@@ -58,6 +58,8 @@ internal static class VehicleRegistryEndpoints
                 : Results.BadRequest(new { message = result.Message });
         });
 
+        VehicleLifecycleEndpoints.Map(group, write, writeRole);
+
         // The existing update DTO identifies the target vehicle. Do not introduce a second ID.
         write.MapPut("", async (UpdateVehicleRequest request, IVehicleService service) =>
         {
