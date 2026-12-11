@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Activity, CarFront, Radio, ShieldCheck, Signal, RefreshCw, Cpu } from 'lucide-react';
 import './connectivity.css';
 import Telemetry from './Telemetry';
+import Trips from './Trips';
 
 type Vehicle = {vehicleId:number;registrationNumber:string;brand:string;model:string};
 type Device = Vehicle & {id:string;label:string;kind:'Simulator'|'ObdGateway';status:string;lastSeenAt:string|null;lastSampleAt:string|null;speedKph:number|null;engineRpm:number|null;coolantCelsius:number|null;batteryVolts:number|null;lastSequence:number};
@@ -37,6 +38,6 @@ function DeviceRegistry(){
 }
 
 export default function Connectivity(){
- const [tab,setTab]=useState<'registry'|'telemetry'>('registry');
- return <><nav className="tl-tabs" aria-label="Connectivity views"><button className="secondary" aria-pressed={tab==='registry'} onClick={()=>setTab('registry')}>Device registry</button><button className="secondary" aria-pressed={tab==='telemetry'} onClick={()=>setTab('telemetry')}>Live telemetry</button></nav>{tab==='registry'?<DeviceRegistry/>:<Telemetry/>}</>;
+ const [tab,setTab]=useState<'registry'|'telemetry'|'trips'>('registry');
+ return <><nav className="tl-tabs" aria-label="Connectivity views"><button className="secondary" aria-pressed={tab==='registry'} onClick={()=>setTab('registry')}>Device registry</button><button className="secondary" aria-pressed={tab==='telemetry'} onClick={()=>setTab('telemetry')}>Live telemetry</button><button className="secondary" aria-pressed={tab==='trips'} onClick={()=>setTab('trips')}>GPS &amp; trips</button></nav>{tab==='registry'?<DeviceRegistry/>:tab==='telemetry'?<Telemetry/>:<Trips/>}</>;
 }

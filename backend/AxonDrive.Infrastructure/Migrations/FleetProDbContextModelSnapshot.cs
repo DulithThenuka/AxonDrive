@@ -167,6 +167,54 @@ namespace AxonDrive.Infrastructure.Migrations
                     b.ToTable("FleetOrganizations", (string)null);
                 });
 
+            modelBuilder.Entity("AxonDrive.Domain.Entities.GpsPoint", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("float");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("float");
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<double>("SegmentMeters")
+                        .HasColumnType("float");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SourceKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("TripId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceId", "Sequence")
+                        .IsUnique();
+
+                    b.HasIndex("DeviceId", "TripId", "Ordinal")
+                        .IsUnique();
+
+                    b.ToTable("GpsPoints", (string)null);
+                });
+
             modelBuilder.Entity("AxonDrive.Domain.Entities.OrganizationInvitation", b =>
                 {
                     b.Property<int>("Id")
@@ -772,6 +820,15 @@ namespace AxonDrive.Infrastructure.Migrations
                     b.HasOne("AxonDrive.Domain.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AxonDrive.Domain.Entities.GpsPoint", b =>
+                {
+                    b.HasOne("AxonDrive.Domain.Entities.VehicleDevice", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

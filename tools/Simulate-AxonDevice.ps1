@@ -24,9 +24,15 @@ Write-Host 'Simulator paired. Sending synthetic readings every 10 seconds. Ctrl+
 $seq = 1
 try {
     while ($true) {
-        $speed = Get-Random -Minimum 0 -Maximum 101
+        # Fictional closed loop near 0 latitude, 0 longitude; never real vehicle coordinates.
+        $angle = $seq * 0.025
+        $latitude = 0.01 * [Math]::Sin($angle)
+        $longitude = 0.01 * [Math]::Cos($angle)
+        $speed = 10
         $sample = @{
             sequence = $seq
+            latitude = [Math]::Round($latitude, 7)
+            longitude = [Math]::Round($longitude, 7)
             speedKph = $speed
             engineRpm = 800 + $speed * 22
             coolantCelsius = (Get-Random -Minimum 780 -Maximum 981) / 10.0
