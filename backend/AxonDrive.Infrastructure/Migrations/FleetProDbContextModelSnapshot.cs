@@ -639,6 +639,62 @@ namespace AxonDrive.Infrastructure.Migrations
                     b.ToTable("VehicleAssignments");
                 });
 
+            modelBuilder.Entity("AxonDrive.Domain.Entities.VehicleBlackBoxEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset?>("ContactAnchor")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Detail")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTimeOffset>("ObservedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("PreviousSequence")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SourceKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<double?>("Value")
+                        .HasColumnType("float");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceId", "ObservedAt");
+
+                    b.HasIndex("DeviceId", "Kind", "ContactAnchor")
+                        .IsUnique()
+                        .HasFilter("[ContactAnchor] IS NOT NULL");
+
+                    b.ToTable("VehicleBlackBoxEvents", (string)null);
+                });
+
             modelBuilder.Entity("AxonDrive.Domain.Entities.VehicleDevice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -973,6 +1029,15 @@ namespace AxonDrive.Infrastructure.Migrations
                     b.Navigation("Driver");
 
                     b.Navigation("Vehicle");
+                });
+
+            modelBuilder.Entity("AxonDrive.Domain.Entities.VehicleBlackBoxEvent", b =>
+                {
+                    b.HasOne("AxonDrive.Domain.Entities.VehicleDevice", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AxonDrive.Domain.Entities.VehicleDevice", b =>

@@ -94,11 +94,13 @@ internal static class DeviceGatewayEndpoints
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
             var d = await db.Set<VehicleDevice>().SingleOrDefaultAsync(d => d.Id == id, ct);
             if (d is null) return Results.NotFound();
+            if (d.RevokedAt is null) BlackBoxEndpoints.Record(db, d, "DeviceRevoked", DateTimeOffset.UtcNow, "Administrator revoked device credentials.");
             d.RevokedAt ??= DateTimeOffset.UtcNow; d.TokenHash = null; d.PairingHash = null; d.PairingExpiresAt = null;
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
             return Results.Ok(new { message = "Device revoked." });
         });
         GpsEndpoints.Map(app);
+        BlackBoxEndpoints.Map(app);
         var gateway = app.MapGroup("/api/device-gateway").AllowAnonymous().WithMetadata(new DeviceCredentialEndpoint());
         gateway.MapPost("/{id:guid}/pair", async Task<IResult> (Guid id, PairRequest req, FleetProDbContext db, HttpContext http, IWebHostEnvironment env, CancellationToken ct) =>
         {
@@ -109,6 +111,7 @@ internal static class DeviceGatewayEndpoints
             if (d is null || d.RevokedAt.HasValue || d.PairedAt.HasValue || !(d.PairingExpiresAt > now) || !Matches(req.Code, d.PairingHash)) return Results.Unauthorized();
             if (!await Eligible(db).AnyAsync(v => v.VehicleId == d.VehicleId, ct)) return Results.StatusCode(403);
             var token = Secret(); d.TokenHash = Hash(token); d.PairingHash = null; d.PairingExpiresAt = null; d.PairedAt = now;
+            BlackBoxEndpoints.Record(db, d, "DevicePaired", now, "One-time pairing completed.");
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
             return Results.Ok(new { deviceId = id, deviceToken = token, kind = d.Kind, nextSequence = 1 });
         }).RequireRateLimiting("device-pair");
@@ -129,6 +132,7 @@ internal static class DeviceGatewayEndpoints
             if (sample.Sequence <= d.LastSequence) return Conflict("Duplicate or out-of-order sequence.");
             if (sample.Latitude is double lat && sample.Longitude is double lon)
                 await GpsEndpoints.AppendAsync(db, d, sample.Sequence, lat, lon, now, ct);
+            BlackBoxEndpoints.Evaluate(db, d, sample, now);
             d.LastSequence = sample.Sequence; d.LastSampleAt = now;
             d.SpeedKph = sample.SpeedKph; d.EngineRpm = sample.EngineRpm;
             d.CoolantCelsius = sample.CoolantCelsius; d.BatteryVolts = sample.BatteryVolts;
@@ -137,6 +141,7 @@ internal static class DeviceGatewayEndpoints
                 SourceKind = d.Kind, SpeedKph = sample.SpeedKph, EngineRpm = sample.EngineRpm,
                 CoolantCelsius = sample.CoolantCelsius, BatteryVolts = sample.BatteryVolts });
         }
+        await BlackBoxEndpoints.ContactAsync(db, d, now, ct);
         d.LastSeenAt = now; await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         // Persistence is authoritative. A lost notification must not turn a committed sample into a failed request.
         try

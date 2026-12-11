@@ -1,6 +1,8 @@
 # Development-only simulator. No vehicle hardware, vehicle commands or real sensor data.
 # Run against the loopback backend. Credentials are held in process memory only.
+param([switch]$IncidentDemo)
 $ErrorActionPreference = 'Stop'
+$interval = if ($IncidentDemo) { 2 } else { 10 }
 $base = 'http://127.0.0.1:5080/api/device-gateway'
 $id = [Guid]::Parse((Read-Host 'Enter device ID').Trim())
 $secure = Read-Host 'Enter one-time pairing code' -AsSecureString
@@ -20,23 +22,34 @@ try {
 if ($pair.kind -ne 'Simulator' -or !$pair.deviceToken) { throw 'Use a Simulator device only. Revoke the paired device if the wrong kind was selected.' }
 $headers = @{ Authorization = "Bearer $($pair.deviceToken)" }
 $pair = $null
-Write-Host 'Simulator paired. Sending synthetic readings every 10 seconds. Ctrl+C stops it.' -ForegroundColor Green
+Write-Host "Simulator paired. Sending synthetic readings every $interval seconds. Ctrl+C stops it." -ForegroundColor Green
 $seq = 1
 try {
     while ($true) {
         # Fictional closed loop near 0 latitude, 0 longitude; never real vehicle coordinates.
-        $angle = $seq * 0.025
+        $angle = $seq * (0.0025 * $interval)
         $latitude = 0.01 * [Math]::Sin($angle)
         $longitude = 0.01 * [Math]::Cos($angle)
         $speed = 10
+        $rpm = 800 + $speed * 22
+        $coolant = (Get-Random -Minimum 780 -Maximum 981) / 10.0
+        $volts = (Get-Random -Minimum 132 -Maximum 145) / 10.0
+        if ($IncidentDemo) {
+            # Repeat a synthetic test pattern; never use this as a physical driving scenario.
+            $step = ($seq - 1) % 8
+            $speed = @(20, 60, 20, 20, 20, 20, 20, 20)[$step]
+            $rpm = if ($step -eq 5) { 6800 } else { 800 + $speed * 22 }
+            $coolant = if ($step -eq 3) { 115 } else { 90 }
+            $volts = if ($step -eq 4) { 11.0 } else { 13.8 }
+        }
         $sample = @{
             sequence = $seq
             latitude = [Math]::Round($latitude, 7)
             longitude = [Math]::Round($longitude, 7)
             speedKph = $speed
-            engineRpm = 800 + $speed * 22
-            coolantCelsius = (Get-Random -Minimum 780 -Maximum 981) / 10.0
-            batteryVolts = (Get-Random -Minimum 132 -Maximum 145) / 10.0
+            engineRpm = $rpm
+            coolantCelsius = $coolant
+            batteryVolts = $volts
         } | ConvertTo-Json -Compress
         try {
             $null = Invoke-RestMethod -Uri "$base/$id/heartbeat" -Method Post -Headers $headers -MaximumRedirection 0 -TimeoutSec 15
@@ -44,7 +57,7 @@ try {
         } catch { throw 'Gateway request failed. The simulator has stopped. Refresh Connectivity; revoke and provision again to restart with a new credential.' }
         Write-Host "$(Get-Date -Format HH:mm:ss) | synthetic sample $seq accepted | $speed km/h"
         $seq++
-        Start-Sleep -Seconds 10
+        Start-Sleep -Seconds $interval
     }
 } finally {
     $headers.Clear()
