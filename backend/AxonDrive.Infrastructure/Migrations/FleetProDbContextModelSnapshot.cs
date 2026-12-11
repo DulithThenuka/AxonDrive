@@ -167,6 +167,46 @@ namespace AxonDrive.Infrastructure.Migrations
                     b.ToTable("FleetOrganizations", (string)null);
                 });
 
+            modelBuilder.Entity("AxonDrive.Domain.Entities.OrganizationInvitation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("InvitedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganizationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvitedByUserId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("OrganizationId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("OrganizationInvitations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrganizationInvitation_Role", "[Role] IN ('Member','FleetManager')");
+                        });
+                });
+
             modelBuilder.Entity("AxonDrive.Domain.Entities.OrganizationMembership", b =>
                 {
                     b.Property<int>("OrganizationId")
@@ -181,13 +221,66 @@ namespace AxonDrive.Infrastructure.Migrations
                     b.Property<int>("AddedByUserId")
                         .HasColumnType("int");
 
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .HasDefaultValue("Member");
+
                     b.HasKey("OrganizationId", "UserId");
 
                     b.HasIndex("AddedByUserId");
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("OrganizationMemberships", (string)null);
+                    b.ToTable("OrganizationMemberships", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrganizationMembership_Role", "[Role] IN ('Member','FleetManager','OrganizationAdmin')");
+                        });
+                });
+
+            modelBuilder.Entity("AxonDrive.Domain.Entities.OwnershipTransferEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("ActorUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("NewOrganizationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("NewOwnerUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("PreviousOrganizationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PreviousOwnerUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("VehicleId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("VehicleId", "OccurredAt");
+
+                    b.ToTable("OwnershipTransferEvents", (string)null);
                 });
 
             modelBuilder.Entity("AxonDrive.Domain.Entities.Permission", b =>
@@ -570,6 +663,27 @@ namespace AxonDrive.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("AxonDrive.Domain.Entities.OrganizationInvitation", b =>
+                {
+                    b.HasOne("AxonDrive.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("InvitedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AxonDrive.Domain.Entities.FleetOrganization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AxonDrive.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("AxonDrive.Domain.Entities.OrganizationMembership", b =>
                 {
                     b.HasOne("AxonDrive.Domain.Entities.User", null)
@@ -587,6 +701,21 @@ namespace AxonDrive.Infrastructure.Migrations
                     b.HasOne("AxonDrive.Domain.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AxonDrive.Domain.Entities.OwnershipTransferEvent", b =>
+                {
+                    b.HasOne("AxonDrive.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AxonDrive.Domain.Entities.Vehicle", null)
+                        .WithMany()
+                        .HasForeignKey("VehicleId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

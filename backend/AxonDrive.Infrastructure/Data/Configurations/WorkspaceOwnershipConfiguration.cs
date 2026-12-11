@@ -20,7 +20,8 @@ public sealed class OrganizationMembershipConfiguration : IEntityTypeConfigurati
 {
     public void Configure(EntityTypeBuilder<OrganizationMembership> b)
     {
-        b.ToTable("OrganizationMemberships");
+        b.ToTable("OrganizationMemberships", t => t.HasCheckConstraint("CK_OrganizationMembership_Role", "[Role] IN ('Member','FleetManager','OrganizationAdmin')"));
+        b.Property(x => x.Role).HasMaxLength(32).HasDefaultValue("Member").IsRequired();
         b.HasKey(x => new { x.OrganizationId, x.UserId });
         b.HasIndex(x => x.UserId);
         b.HasOne<FleetOrganization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
@@ -43,5 +44,31 @@ public sealed class VehicleOwnershipConfiguration : IEntityTypeConfiguration<Veh
         b.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<FleetOrganization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<User>().WithMany().HasForeignKey(x => x.AssignedByUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class OrganizationInvitationConfiguration : IEntityTypeConfiguration<OrganizationInvitation>
+{
+    public void Configure(EntityTypeBuilder<OrganizationInvitation> b)
+    {
+        b.ToTable("OrganizationInvitations", t => t.HasCheckConstraint("CK_OrganizationInvitation_Role", "[Role] IN ('Member','FleetManager')"));
+        b.HasKey(x => x.Id);
+        b.HasIndex(x => new { x.OrganizationId, x.UserId }).IsUnique();
+        b.Property(x => x.Role).HasMaxLength(32).IsRequired();
+        b.HasOne<FleetOrganization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<User>().WithMany().HasForeignKey(x => x.InvitedByUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+public sealed class OwnershipTransferEventConfiguration : IEntityTypeConfiguration<OwnershipTransferEvent>
+{
+    public void Configure(EntityTypeBuilder<OwnershipTransferEvent> b)
+    {
+        b.ToTable("OwnershipTransferEvents");
+        b.HasKey(x => x.Id);
+        b.HasIndex(x => new { x.VehicleId, x.OccurredAt });
+        b.Property(x => x.Reason).HasMaxLength(500).IsRequired();
+        b.HasOne<Vehicle>().WithMany().HasForeignKey(x => x.VehicleId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<User>().WithMany().HasForeignKey(x => x.ActorUserId).OnDelete(DeleteBehavior.Restrict);
     }
 }

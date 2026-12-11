@@ -2,11 +2,12 @@ using AxonDrive.Domain.Entities;
 using AxonDrive.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
+using System.Data;
 
 namespace AxonDrive.API;
 
 internal sealed record NewOrganization(string? Name);
-internal sealed record AddOrganizationMember(int UserId);
+internal sealed record AddOrganizationMember(int UserId, string? Role);
 internal sealed record AssignVehicleOwnership(int VehicleId, int? OwnerUserId, int? OrganizationId);
 
 internal static class WorkspaceEndpoints
@@ -30,7 +31,7 @@ internal static class WorkspaceEndpoints
             var memberships = db.Set<OrganizationMembership>().AsNoTracking().Where(x => x.UserId == id);
             var organizations = await db.Set<FleetOrganization>().AsNoTracking()
                 .Where(o => memberships.Any(m => m.OrganizationId == o.Id))
-                .OrderBy(o => o.Name).Select(o => new { o.Id, o.Name }).ToListAsync(ct);
+                .OrderBy(o => o.Name).Select(o => new { o.Id, o.Name, Role = memberships.Where(m => m.OrganizationId == o.Id).Select(m => m.Role).First() }).ToListAsync(ct);
             // The access predicate is applied in SQL to every vehicle, not in the browser.
             var vehicles = await (from s in db.Set<VehicleOwnership>().AsNoTracking()
                                   join v in db.Vehicles.AsNoTracking() on s.VehicleId equals v.VehicleId
@@ -50,10 +51,10 @@ internal static class WorkspaceEndpoints
             organizations = await db.Set<FleetOrganization>().AsNoTracking().OrderBy(o => o.Name).Select(o => new { o.Id, o.Name }).ToListAsync(ct),
             users = await db.Users.AsNoTracking().Where(u => u.IsActive).OrderBy(u => u.Username)
                 .Select(u => new { id = u.UserId, name = u.Username }).ToListAsync(ct),
-            memberships = await db.Set<OrganizationMembership>().AsNoTracking().Select(m => new { m.OrganizationId, m.UserId }).ToListAsync(ct),
+            memberships = await db.Set<OrganizationMembership>().AsNoTracking().Select(m => new { m.OrganizationId, m.UserId, m.Role }).ToListAsync(ct),
             vehicles = await db.Vehicles.AsNoTracking().OrderBy(v => v.RegistrationNumber)
                 .Select(v => new { id = v.VehicleId, name = v.RegistrationNumber + " / " + v.Brand + " " + v.Model }).ToListAsync(ct),
-            ownerships = await db.Set<VehicleOwnership>().AsNoTracking().Select(s => new { s.VehicleId, s.OwnerUserId, s.OrganizationId }).ToListAsync(ct)
+            ownerships = await db.Set<VehicleOwnership>().AsNoTracking().Select(s => new { s.VehicleId, s.OwnerUserId, s.OrganizationId, s.AssignedAt }).ToListAsync(ct)
         }));
         admin.MapPost("/organizations", async (NewOrganization request, FleetProDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
         {
@@ -69,17 +70,21 @@ internal static class WorkspaceEndpoints
         {
             var actor = UserId(user);
             if (actor <= 0) return Results.Unauthorized();
+            var role = request.Role ?? "Member";
+            if (!OrganizationAccess.ValidRole(role)) return Results.BadRequest(new { message = "Invalid organization role." });
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
             if (!await db.Set<FleetOrganization>().AnyAsync(o => o.Id == orgId, ct) ||
                 !await db.Users.AnyAsync(u => u.UserId == request.UserId && u.IsActive, ct)) return Results.BadRequest(new { message = "Choose an existing organization and active user." });
             if (await db.Set<OrganizationMembership>().AnyAsync(m => m.OrganizationId == orgId && m.UserId == request.UserId, ct)) return Results.Conflict(new { message = "Membership already exists." });
-            db.Set<OrganizationMembership>().Add(new OrganizationMembership { OrganizationId = orgId, UserId = request.UserId, AddedByUserId = actor, AddedAt = DateTimeOffset.UtcNow });
-            return await SaveAsync(db, ct);
+            await db.Set<OrganizationInvitation>().Where(i => i.OrganizationId == orgId && i.UserId == request.UserId).ExecuteDeleteAsync(ct);
+            db.Set<OrganizationMembership>().Add(new OrganizationMembership { OrganizationId = orgId, UserId = request.UserId, Role = role, AddedByUserId = actor, AddedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return Results.Ok(new { message = "Membership granted." });
         });
-        admin.MapDelete("/organizations/{orgId:int}/members/{memberId:int}", async (int orgId, int memberId, FleetProDbContext db, CancellationToken ct) =>
-        {
-            var count = await db.Set<OrganizationMembership>().Where(m => m.OrganizationId == orgId && m.UserId == memberId).ExecuteDeleteAsync(ct);
-            return count == 1 ? Results.Ok(new { message = "Membership removed." }) : Results.NotFound(new { message = "Membership not found." });
-        });
+        admin.MapDelete("/organizations/{orgId:int}/members/{memberId:int}", (int orgId, int memberId, FleetProDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
+            OrganizationAccess.ChangeMember(db, UserId(user), orgId, memberId, null, true, ct));
+        OrganizationAccess.Map(group, admin);
         admin.MapPost("/ownerships", async (AssignVehicleOwnership request, FleetProDbContext db, ClaimsPrincipal user, CancellationToken ct) =>
         {
             var actor = UserId(user);
@@ -88,7 +93,7 @@ internal static class WorkspaceEndpoints
             if (!await db.Vehicles.AnyAsync(v => v.VehicleId == request.VehicleId, ct)) return Results.NotFound(new { message = "Vehicle not found." });
             if (request.OwnerUserId is int owner && !await db.Users.AnyAsync(u => u.UserId == owner && u.IsActive, ct)) return Results.BadRequest(new { message = "Select an active owner." });
             if (request.OrganizationId is int org && !await db.Set<FleetOrganization>().AnyAsync(o => o.Id == org, ct)) return Results.BadRequest(new { message = "Select an existing organization." });
-            if (await db.Set<VehicleOwnership>().AnyAsync(s => s.VehicleId == request.VehicleId, ct)) return Results.Conflict(new { message = "Vehicle already has an owner. Ownership transfers are not enabled." });
+            if (await db.Set<VehicleOwnership>().AnyAsync(s => s.VehicleId == request.VehicleId, ct)) return Results.Conflict(new { message = "Vehicle already has an owner. Use the controlled transfer workflow." });
             db.Set<VehicleOwnership>().Add(new VehicleOwnership { VehicleId = request.VehicleId, OwnerUserId = request.OwnerUserId, OrganizationId = request.OrganizationId, AssignedByUserId = actor, AssignedAt = DateTimeOffset.UtcNow });
             return await SaveAsync(db, ct);
         });
