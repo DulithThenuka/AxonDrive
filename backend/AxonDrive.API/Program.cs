@@ -32,6 +32,7 @@ builder.Configuration["ConnectionStrings:FleetProDatabase"] = connectionString;
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
 builder.Services.AddScoped<IVehicleService, VehicleService>();
+builder.Services.AddScoped<IDriverService, DriverService>();
 
 builder.Services.AddAntiforgery(options =>
 {
@@ -128,7 +129,8 @@ app.Use(async (context, next) =>
 {
     if (context.Request.Path.StartsWithSegments("/api/auth") ||
         context.Request.Path.StartsWithSegments("/api/vehicles") ||
-        context.Request.Path.StartsWithSegments("/api/workspaces"))
+        context.Request.Path.StartsWithSegments("/api/workspaces") ||
+        context.Request.Path.StartsWithSegments("/api/drivers"))
         context.Response.Headers.CacheControl = "no-store";
     await next(context);
 });
@@ -228,5 +230,6 @@ if (app.Environment.IsDevelopment())
 app.MapIdentityEndpoints();
 app.MapVehicleRegistryEndpoints();
 app.MapWorkspaceEndpoints();
+app.MapDriverDirectoryEndpoints();
 
 app.Run();
