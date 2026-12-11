@@ -254,5 +254,6 @@ app.MapDriverDirectoryEndpoints();
 app.MapDeviceGatewayEndpoints();
 app.MapTelemetryEndpoints();
 app.MapMaintenanceEndpoints();
+app.MapVehiclePassportEndpoints();
 
 app.Run();
