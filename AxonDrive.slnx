@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="backend/AxonDrive.Domain/AxonDrive.Domain.csproj" />
+  <Project Path="backend/AxonDrive.Application/AxonDrive.Application.csproj" />
+  <Project Path="backend/AxonDrive.Infrastructure/AxonDrive.Infrastructure.csproj" />
+  <Project Path="legacy/FleetPro.WPF/FleetPro.WPF.csproj" />
+</Solution>
