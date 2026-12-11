@@ -101,6 +101,7 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("FleetRegistryRead", policy =>
     {
         policy.RequireAuthenticatedUser();
+        policy.RequireRole("Administrator");
         var role = builder.Configuration["AxonDrive:FleetAccess:Role"]?.Trim();
         if (string.IsNullOrWhiteSpace(role))
             policy.RequireAssertion(_ => false);
@@ -126,7 +127,8 @@ app.UseRouting();
 app.Use(async (context, next) =>
 {
     if (context.Request.Path.StartsWithSegments("/api/auth") ||
-        context.Request.Path.StartsWithSegments("/api/vehicles"))
+        context.Request.Path.StartsWithSegments("/api/vehicles") ||
+        context.Request.Path.StartsWithSegments("/api/workspaces"))
         context.Response.Headers.CacheControl = "no-store";
     await next(context);
 });
@@ -225,5 +227,6 @@ if (app.Environment.IsDevelopment())
 // Authentication endpoints
 app.MapIdentityEndpoints();
 app.MapVehicleRegistryEndpoints();
+app.MapWorkspaceEndpoints();
 
 app.Run();
