@@ -168,8 +168,15 @@ public class DriverService : IDriverService
         .FirstOrDefault(x =>
             x.Status == AssignmentStatus.Active);
 
+    var daysRemaining = driver.LicenseExpiryDate.HasValue
+        ? (driver.LicenseExpiryDate.Value.Date - DateTime.Today).Days
+        : (int?)null;
+
     return new DriverListItemDto
     {
+        IsLicenseExpired = daysRemaining is < 0,
+        IsLicenseExpiringSoon = daysRemaining is >= 0 and <= 30,
+        LicenseStatus = daysRemaining is null ? "No expiry date" : daysRemaining < 0 ? "Expired" : daysRemaining <= 30 ? $"Expires in {daysRemaining} days" : "Valid",
         DriverId = driver.DriverId,
 
         EmployeeNumber = driver.EmployeeNumber,

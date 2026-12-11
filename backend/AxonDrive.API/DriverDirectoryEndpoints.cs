@@ -19,6 +19,8 @@ internal static class DriverDirectoryEndpoints
             .RequireAuthorization("FleetRegistryRead")
             .RequireAuthorization(policy => policy.RequireRole("Administrator"));
 
+        DriverOperationsEndpoints.Map(group, app);
+
         group.MapGet("", async (IDriverService service) =>
             Results.Json(await service.GetAllAsync(), JsonOptions));
 
