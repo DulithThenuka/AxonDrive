@@ -1,8 +1,8 @@
 # Development-only simulator. No vehicle hardware, vehicle commands or real sensor data.
 # Run against the loopback backend. Credentials are held in process memory only.
-param([switch]$IncidentDemo)
+param([switch]$IncidentDemo, [switch]$DiagnosticDemo)
 $ErrorActionPreference = 'Stop'
-$interval = if ($IncidentDemo) { 2 } else { 10 }
+$interval = if ($IncidentDemo -or $DiagnosticDemo) { 2 } else { 10 }
 $base = 'http://127.0.0.1:5080/api/device-gateway'
 $id = [Guid]::Parse((Read-Host 'Enter device ID').Trim())
 $secure = Read-Host 'Enter one-time pairing code' -AsSecureString
@@ -34,7 +34,7 @@ try {
         $rpm = 800 + $speed * 22
         $coolant = (Get-Random -Minimum 780 -Maximum 981) / 10.0
         $volts = (Get-Random -Minimum 132 -Maximum 145) / 10.0
-        if ($IncidentDemo) {
+        if ($IncidentDemo -or $DiagnosticDemo) {
             # Repeat a synthetic test pattern; never use this as a physical driving scenario.
             $step = ($seq - 1) % 8
             $speed = @(20, 60, 20, 20, 20, 20, 20, 20)[$step]
@@ -50,7 +50,19 @@ try {
             engineRpm = $rpm
             coolantCelsius = $coolant
             batteryVolts = $volts
-        } | ConvertTo-Json -Compress
+        }
+        if ($DiagnosticDemo) {
+            # Explicit complete synthetic scan, only on selected samples. Omission is not a clear.
+            $scanStep = ($seq - 1) % 8
+            if ($scanStep -in @(0, 2, 4, 7)) {
+                $confirmed = @(); $pending = @()
+                if ($scanStep -eq 0) { $pending = @('P0118') }
+                if ($scanStep -eq 2) { $confirmed = @('P0118'); $pending = @('P0300') }
+                if ($scanStep -eq 4) { $confirmed = @('P0562') }
+                $sample.diagnostics = @{ complete = $true; confirmed = $confirmed; pending = $pending }
+            }
+        }
+        $sample = $sample | ConvertTo-Json -Depth 5 -Compress
         try {
             $null = Invoke-RestMethod -Uri "$base/$id/heartbeat" -Method Post -Headers $headers -MaximumRedirection 0 -TimeoutSec 15
             $null = Invoke-RestMethod -Uri "$base/$id/telemetry" -Method Post -Headers $headers -ContentType 'application/json' -Body $sample -MaximumRedirection 0 -TimeoutSec 15

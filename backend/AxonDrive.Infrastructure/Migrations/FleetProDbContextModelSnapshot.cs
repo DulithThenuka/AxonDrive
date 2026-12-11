@@ -66,6 +66,79 @@ namespace AxonDrive.Infrastructure.Migrations
                     b.ToTable("Branches");
                 });
 
+            modelBuilder.Entity("AxonDrive.Domain.Entities.DiagnosticFault", b =>
+                {
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(5)
+                        .HasColumnType("nvarchar(5)");
+
+                    b.Property<DateTimeOffset>("FirstReportedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("LastReportedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("LastScanSequence")
+                        .HasColumnType("int");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<DateTimeOffset>("StateChangedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("DeviceId", "Code");
+
+                    b.HasIndex("DeviceId", "State", "StateChangedAt");
+
+                    b.ToTable("DiagnosticFaults", (string)null);
+                });
+
+            modelBuilder.Entity("AxonDrive.Domain.Entities.DiagnosticScan", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ConfirmedJson")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PendingJson")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SourceKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("DiagnosticScans", (string)null);
+                });
+
             modelBuilder.Entity("AxonDrive.Domain.Entities.Driver", b =>
                 {
                     b.Property<int>("DriverId")
@@ -858,6 +931,24 @@ namespace AxonDrive.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("VehicleTypes");
+                });
+
+            modelBuilder.Entity("AxonDrive.Domain.Entities.DiagnosticFault", b =>
+                {
+                    b.HasOne("AxonDrive.Domain.Entities.VehicleDevice", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AxonDrive.Domain.Entities.DiagnosticScan", b =>
+                {
+                    b.HasOne("AxonDrive.Domain.Entities.VehicleDevice", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AxonDrive.Domain.Entities.Driver", b =>

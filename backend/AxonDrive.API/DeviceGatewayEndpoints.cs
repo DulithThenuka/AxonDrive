@@ -17,7 +17,7 @@ internal static class DeviceGatewayEndpoints
 {
     internal sealed record ProvisionRequest(int VehicleId, string? Label, string? Kind);
     internal sealed record PairRequest(string? Code);
-    internal sealed record SampleRequest(int Sequence, double? SpeedKph, double? EngineRpm, double? CoolantCelsius, double? BatteryVolts, double? Latitude = null, double? Longitude = null);
+    internal sealed record SampleRequest(int Sequence, double? SpeedKph, double? EngineRpm, double? CoolantCelsius, double? BatteryVolts, double? Latitude = null, double? Longitude = null, DiagnosticEndpoints.ScanRequest? Diagnostics = null);
     private static string Secret() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Convert.FromHexString(value)));
     private static bool Matches(string? candidate, string? stored)
@@ -101,6 +101,7 @@ internal static class DeviceGatewayEndpoints
         });
         GpsEndpoints.Map(app);
         BlackBoxEndpoints.Map(app);
+        DiagnosticEndpoints.Map(app);
         var gateway = app.MapGroup("/api/device-gateway").AllowAnonymous().WithMetadata(new DeviceCredentialEndpoint());
         gateway.MapPost("/{id:guid}/pair", async Task<IResult> (Guid id, PairRequest req, FleetProDbContext db, HttpContext http, IWebHostEnvironment env, CancellationToken ct) =>
         {
@@ -129,10 +130,13 @@ internal static class DeviceGatewayEndpoints
         if (sample is not null)
         {
             if (!ValidSample(sample)) return Bad("Invalid sample. Supply at least one reading within gateway bounds.");
+            if (!DiagnosticEndpoints.Valid(sample.Diagnostics)) return Bad("Invalid diagnostic scan. Supply complete confirmed and pending lists (up to 32 unique uppercase five-character codes each).");
             if (sample.Sequence <= d.LastSequence) return Conflict("Duplicate or out-of-order sequence.");
             if (sample.Latitude is double lat && sample.Longitude is double lon)
                 await GpsEndpoints.AppendAsync(db, d, sample.Sequence, lat, lon, now, ct);
             BlackBoxEndpoints.Evaluate(db, d, sample, now);
+            if (sample.Diagnostics is not null)
+                await DiagnosticEndpoints.AppendAsync(db, d, sample.Sequence, sample.Diagnostics, now, ct);
             d.LastSequence = sample.Sequence; d.LastSampleAt = now;
             d.SpeedKph = sample.SpeedKph; d.EngineRpm = sample.EngineRpm;
             d.CoolantCelsius = sample.CoolantCelsius; d.BatteryVolts = sample.BatteryVolts;
