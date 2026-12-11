@@ -3,7 +3,13 @@ using AxonDrive.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
-using System.Security.Claims;
+using AxonDrive.API;
+using AxonDrive.Application.Interfaces;
+using AxonDrive.Application.Services;
+using AxonDrive.Infrastructure;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,8 +27,35 @@ if (string.IsNullOrWhiteSpace(connectionString))
         "AxonDrive database connection is not configured.");
 }
 
-builder.Services.AddDbContext<FleetProDbContext>(options =>
-    options.UseSqlServer(connectionString));
+// Preserve the existing infrastructure registration and legacy configuration key.
+builder.Configuration["ConnectionStrings:FleetProDatabase"] = connectionString;
+builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddScoped<IAuthenticationService, AuthenticationService>();
+
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-CSRF-TOKEN";
+    options.Cookie.Name = "AxonDrive.Csrf";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+});
+
+// Local single-instance throttle. The development proxy shares one loopback IP.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("identity-login", http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 8,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+});
 
 // Cookie authentication
 
@@ -42,6 +75,8 @@ builder.Services
 
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = false;
+
+        options.Events.OnValidatePrincipal = IdentityEndpoints.ValidatePrincipalAsync;
 
         options.Events.OnRedirectToLogin = context =>
         {
@@ -72,8 +107,39 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 
+app.UseRouting();
+
+// Never cache authentication responses, including 401 and 429 responses.
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api/auth"))
+        context.Response.Headers.CacheControl = "no-store";
+    await next(context);
+});
+
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
+
+// Require a request token for browser API mutations, including anonymous login.
+app.Use(async (context, next) =>
+{
+    var request = context.Request;
+    if (request.Path.StartsWithSegments("/api") &&
+        !HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method) &&
+        !HttpMethods.IsOptions(request.Method))
+    {
+        var antiforgery = context.RequestServices.GetRequiredService<IAntiforgery>();
+        if (!request.Headers.ContainsKey("X-CSRF-TOKEN") ||
+            !await antiforgery.IsRequestValidAsync(context))
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new { message = "Invalid security token. Retry the request." });
+            return;
+        }
+    }
+    await next(context);
+});
 
 app.MapControllers();
 
@@ -142,19 +208,7 @@ if (app.Environment.IsDevelopment())
     }).AllowAnonymous();
 }
 
-// Protected session endpoint
-
-app.MapGet("/api/auth/session", (ClaimsPrincipal user) =>
-{
-    return Results.Ok(new
-    {
-        authenticated = true,
-        userId = user.FindFirst(
-            ClaimTypes.NameIdentifier)?.Value,
-        username = user.Identity?.Name,
-        roles = user.FindAll(ClaimTypes.Role)
-            .Select(role => role.Value)
-    });
-}).RequireAuthorization();
+// Authentication endpoints
+app.MapIdentityEndpoints();
 
 app.Run();
