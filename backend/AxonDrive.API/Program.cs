@@ -253,5 +253,6 @@ app.MapWorkspaceEndpoints();
 app.MapDriverDirectoryEndpoints();
 app.MapDeviceGatewayEndpoints();
 app.MapTelemetryEndpoints();
+app.MapMaintenanceEndpoints();
 
 app.Run();
