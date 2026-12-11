@@ -15,6 +15,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
+builder.Services.AddSignalR();
 
 // Database configuration
 
@@ -139,6 +140,7 @@ app.Use(async (context, next) =>
         context.Request.Path.StartsWithSegments("/api/workspaces") ||
         context.Request.Path.StartsWithSegments("/api/drivers") ||
         context.Request.Path.StartsWithSegments("/api/connectivity") ||
+        context.Request.Path.StartsWithSegments("/api/telemetry") ||
         context.Request.Path.StartsWithSegments("/api/device-gateway"))
         context.Response.Headers.CacheControl = "no-store";
     await next(context);
@@ -249,5 +251,6 @@ app.MapVehicleRegistryEndpoints();
 app.MapWorkspaceEndpoints();
 app.MapDriverDirectoryEndpoints();
 app.MapDeviceGatewayEndpoints();
+app.MapTelemetryEndpoints();
 
 app.Run();

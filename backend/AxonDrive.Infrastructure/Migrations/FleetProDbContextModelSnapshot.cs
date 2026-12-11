@@ -344,6 +344,50 @@ namespace AxonDrive.Infrastructure.Migrations
                     b.ToTable("RolePermissions");
                 });
 
+            modelBuilder.Entity("AxonDrive.Domain.Entities.TelemetrySample", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<double?>("BatteryVolts")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("CoolantCelsius")
+                        .HasColumnType("float");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<double?>("EngineRpm")
+                        .HasColumnType("float");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SourceKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<double?>("SpeedKph")
+                        .HasColumnType("float");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceId", "ReceivedAt");
+
+                    b.HasIndex("DeviceId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("TelemetrySamples", (string)null);
+                });
+
             modelBuilder.Entity("AxonDrive.Domain.Entities.User", b =>
                 {
                     b.Property<int>("UserId")
@@ -806,6 +850,15 @@ namespace AxonDrive.Infrastructure.Migrations
                     b.Navigation("Permission");
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("AxonDrive.Domain.Entities.TelemetrySample", b =>
+                {
+                    b.HasOne("AxonDrive.Domain.Entities.VehicleDevice", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AxonDrive.Domain.Entities.UserRole", b =>

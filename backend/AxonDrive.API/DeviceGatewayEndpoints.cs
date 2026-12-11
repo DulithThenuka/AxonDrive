@@ -5,6 +5,7 @@ using AxonDrive.Domain.Entities;
 using AxonDrive.Domain.Enums;
 using AxonDrive.Infrastructure.Data;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace AxonDrive.API;
@@ -127,8 +128,23 @@ internal static class DeviceGatewayEndpoints
             d.LastSequence = sample.Sequence; d.LastSampleAt = now;
             d.SpeedKph = sample.SpeedKph; d.EngineRpm = sample.EngineRpm;
             d.CoolantCelsius = sample.CoolantCelsius; d.BatteryVolts = sample.BatteryVolts;
+            // Append only after authentication, eligibility, bounds and sequence validation.
+            db.Add(new TelemetrySample { DeviceId = id, Sequence = sample.Sequence, ReceivedAt = now,
+                SourceKind = d.Kind, SpeedKph = sample.SpeedKph, EngineRpm = sample.EngineRpm,
+                CoolantCelsius = sample.CoolantCelsius, BatteryVolts = sample.BatteryVolts });
         }
         d.LastSeenAt = now; await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+        // Persistence is authoritative. A lost notification must not turn a committed sample into a failed request.
+        try
+        {
+            var hub = http.RequestServices.GetRequiredService<IHubContext<TelemetryHub>>();
+            await hub.Clients.All.SendAsync("TelemetryChanged");
+        }
+        catch (Exception ex)
+        {
+            http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("AxonDrive.Telemetry")
+                .LogWarning(ex, "Telemetry notification failed after commit.");
+        }
         return Results.Ok(new { accepted = true, receivedAt = now, lastSequence = d.LastSequence });
     }
 }

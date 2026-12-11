@@ -1,6 +1,6 @@
 namespace AxonDrive.Domain.Entities;
 
-// Latest-sample storage only; time-series persistence belongs to the next phase.
+// Latest accepted sample cache; TelemetrySample stores the historical series.
 public sealed class VehicleDevice
 {
     public Guid Id { get; set; }
