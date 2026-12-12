@@ -255,5 +255,6 @@ app.MapDeviceGatewayEndpoints();
 app.MapTelemetryEndpoints();
 app.MapMaintenanceEndpoints();
 app.MapVehiclePassportEndpoints();
+app.MapTripReadinessEndpoints();
 
 app.Run();
