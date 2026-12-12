@@ -7,6 +7,7 @@ import BlackBox from './BlackBox';
 import Diagnostics from './Diagnostics';
 import Maintenance from './Maintenance';
 import VehicleDNA from './VehicleDNA';
+import FaultGraph from './FaultGraph';
 
 type Vehicle = {vehicleId:number;registrationNumber:string;brand:string;model:string};
 type Device = Vehicle & {id:string;label:string;kind:'Simulator'|'ObdGateway';status:string;lastSeenAt:string|null;lastSampleAt:string|null;speedKph:number|null;engineRpm:number|null;coolantCelsius:number|null;batteryVolts:number|null;lastSequence:number};
@@ -42,6 +43,6 @@ function DeviceRegistry(){
 }
 
 export default function Connectivity(){
- const [tab,setTab]=useState<'registry'|'telemetry'|'trips'|'blackbox'|'diagnostics'|'maintenance'|'dna'>('registry');
- return <><nav className="tl-tabs" aria-label="Connectivity views"><button className="secondary" aria-pressed={tab==='registry'} onClick={()=>setTab('registry')}>Device registry</button><button className="secondary" aria-pressed={tab==='telemetry'} onClick={()=>setTab('telemetry')}>Live telemetry</button><button className="secondary" aria-pressed={tab==='trips'} onClick={()=>setTab('trips')}>GPS &amp; trips</button><button className="secondary" aria-pressed={tab==='blackbox'} onClick={()=>setTab('blackbox')}>Black Box</button><button className="secondary" aria-pressed={tab==='diagnostics'} onClick={()=>setTab('diagnostics')}>Diagnostics</button><button className="secondary" aria-pressed={tab==='maintenance'} onClick={()=>setTab('maintenance')}>Maintenance</button><button className="secondary" aria-pressed={tab==='dna'} onClick={()=>setTab('dna')}>Vehicle DNA</button></nav>{tab==='registry'?<DeviceRegistry/>:tab==='telemetry'?<Telemetry/>:tab==='trips'?<Trips/>:tab==='blackbox'?<BlackBox/>:tab==='diagnostics'?<Diagnostics/>:tab==='maintenance'?<Maintenance/>:<VehicleDNA/>}</>;
+ const [tab,setTab]=useState<'registry'|'telemetry'|'trips'|'blackbox'|'diagnostics'|'maintenance'|'dna'|'faultgraph'>('registry');
+ return <><nav className="tl-tabs" aria-label="Connectivity views"><button className="secondary" aria-pressed={tab==='registry'} onClick={()=>setTab('registry')}>Device registry</button><button className="secondary" aria-pressed={tab==='telemetry'} onClick={()=>setTab('telemetry')}>Live telemetry</button><button className="secondary" aria-pressed={tab==='trips'} onClick={()=>setTab('trips')}>GPS &amp; trips</button><button className="secondary" aria-pressed={tab==='blackbox'} onClick={()=>setTab('blackbox')}>Black Box</button><button className="secondary" aria-pressed={tab==='diagnostics'} onClick={()=>setTab('diagnostics')}>Diagnostics</button><button className="secondary" aria-pressed={tab==='maintenance'} onClick={()=>setTab('maintenance')}>Maintenance</button><button className="secondary" aria-pressed={tab==='dna'} onClick={()=>setTab('dna')}>Vehicle DNA</button><button className="secondary" aria-pressed={tab==='faultgraph'} onClick={()=>setTab('faultgraph')}>Fault graph</button></nav>{tab==='registry'?<DeviceRegistry/>:tab==='telemetry'?<Telemetry/>:tab==='trips'?<Trips/>:tab==='blackbox'?<BlackBox/>:tab==='diagnostics'?<Diagnostics/>:tab==='maintenance'?<Maintenance/>:tab==='dna'?<VehicleDNA/>:<FaultGraph/>}</>;
 }
