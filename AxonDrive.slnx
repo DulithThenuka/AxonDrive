@@ -5,6 +5,7 @@
   </Folder>
   <Folder Name="/edge/">
     <Project Path="edge/AxonDrive.EdgeGateway/AxonDrive.EdgeGateway.csproj" />
+    <Project Path="edge/AxonDrive.EdgeService/AxonDrive.EdgeService.csproj" />
   </Folder>
   <Project Path="backend/AxonDrive.Application/AxonDrive.Application.csproj" />
   <Project Path="backend/AxonDrive.Infrastructure/AxonDrive.Infrastructure.csproj" />

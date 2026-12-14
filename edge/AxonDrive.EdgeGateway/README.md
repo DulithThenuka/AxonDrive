@@ -97,3 +97,34 @@ dotnet run --project edge/AxonDrive.EdgeGateway -- --probe-port COM7 --baud 3840
 The probe sends adapter setup/identity commands `ATZ` and `ATI` only. It does not issue OBD-II Mode 01/03/04 requests. A positive identity string is not proof that an inexpensive clone is genuine or fully protocol-compatible. Probe outcomes are appended to `%LOCALAPPDATA%\\AxonDrive\\EdgeGateway\\hardware-events.jsonl`.
 
 The Hardware tab in AxonDrive Web displays registered OBD gateway records from the existing connectivity API. It intentionally does not claim to display local Bluetooth discovery results; those remain local to the Windows Edge Gateway tools.
+
+## Phase 18.3 — live connection intelligence
+
+The gateway now reconnects after serial/adapter failures with bounded exponential backoff (2, 4, 8, 16, then 30 seconds). It measures each PID read-cycle duration, counts timeouts and failures, records authenticated API acceptance, and maintains a bounded in-memory event view plus a rotating local JSONL event log.
+
+A read-only local health API binds only to `127.0.0.1` (default port 5183):
+
+```text
+GET http://127.0.0.1:5183/health
+GET http://127.0.0.1:5183/events
+```
+
+The API exposes connection state, COM port, adapter identity string, identity-pin state, last/average read latency, timeout/failure/reconnect counts, last successful read, last accepted API heartbeat/telemetry and recent events. It does not expose the device token, pairing code, VIN, GPS or driver data. CORS is restricted to the local Vite origins `http://127.0.0.1:5173` and `http://localhost:5173`; the service is loopback-only and read-only.
+
+Run a monitor self-test without a device ID or hardware:
+
+```powershell
+dotnet run --project edge/AxonDrive.EdgeGateway -- --health-self-test
+```
+
+Optional adapter identity pinning (first connection):
+
+```powershell
+dotnet run --project edge/AxonDrive.EdgeGateway -- --port COM7 --baud 38400 --device-id YOUR-DEVICE-GUID --api http://127.0.0.1:5080 --trust-adapter
+```
+
+The identity pin is a DPAPI-protected hash of the adapter's reported `ATZ` identity string, scoped to the AxonDrive device ID and current Windows user. It can detect a changed identity string, but it is **not cryptographic adapter authentication**; inexpensive ELM327 clones can report identical or spoofed strings. A mismatch blocks telemetry until the adapter is reviewed. Only after intentional replacement, use `--replace-adapter-pin` to replace the local pin.
+
+The local health listener defaults to port 5183. Override it with `--status-port 5184` if the port is already in use, and set `VITE_AXON_EDGE_HEALTH_URL=http://127.0.0.1:5184/health` in the web app's `.env.local` to match. The Hardware page polls the local health API every two seconds while the gateway is running. If the local service is not reachable, the page continues to show server registry status separately.
+
+The server's existing authenticated heartbeat/telemetry endpoints remain the only cloud health signal in this phase. Detailed Bluetooth and serial health stays local to the Edge Gateway; it is not falsely represented as server-persisted hardware telemetry.
