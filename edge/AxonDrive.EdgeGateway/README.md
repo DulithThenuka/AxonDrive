@@ -70,3 +70,30 @@ If the adapter does not respond, try the baud rate specified by its seller/manuf
 - The simulator is local-only. It cannot be paired to an `ObdGateway` device and cannot upload synthetic readings.
 
 For a remote API host, use HTTPS. The current development backend intentionally accepts plain HTTP only from loopback clients.
+
+## Phase 18.2 — local hardware inventory and adapter probe
+
+The browser cannot enumerate the Windows computer's Bluetooth devices or serial ports. Run local discovery on the Windows machine that hosts the Edge Gateway:
+
+```powershell
+& ".\tools\Get-AxonHardware.ps1"
+& ".\tools\Get-AxonHardware.ps1" -Json
+```
+
+The inventory reports present Windows Bluetooth PnP devices and serial ports. This is an operating-system inventory only; it does not authenticate or identify an ELM327 adapter.
+
+List ports visible to the .NET gateway:
+
+```powershell
+dotnet run --project edge/AxonDrive.EdgeGateway -- --list-ports
+```
+
+Probe one candidate COM port without issuing vehicle diagnostic or control commands:
+
+```powershell
+dotnet run --project edge/AxonDrive.EdgeGateway -- --probe-port COM7 --baud 38400
+```
+
+The probe sends adapter setup/identity commands `ATZ` and `ATI` only. It does not issue OBD-II Mode 01/03/04 requests. A positive identity string is not proof that an inexpensive clone is genuine or fully protocol-compatible. Probe outcomes are appended to `%LOCALAPPDATA%\\AxonDrive\\EdgeGateway\\hardware-events.jsonl`.
+
+The Hardware tab in AxonDrive Web displays registered OBD gateway records from the existing connectivity API. It intentionally does not claim to display local Bluetooth discovery results; those remain local to the Windows Edge Gateway tools.

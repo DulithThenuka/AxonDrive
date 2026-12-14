@@ -7,7 +7,26 @@ var options = Options.Parse(args);
 if (options.ListPorts)
 {
     var ports = SerialPort.GetPortNames().OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
-    Console.WriteLine(ports.Length == 0 ? "No serial COM ports detected." : "Available COM ports:\n" + string.Join(Environment.NewLine, ports));
+    if (options.JsonOutput)
+        Console.WriteLine(JsonSerializer.Serialize(new { scannedAtUtc = DateTimeOffset.UtcNow, ports }, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true }));
+    else
+        Console.WriteLine(ports.Length == 0 ? "No serial COM ports detected." : "Available serial ports (Bluetooth SPP adapters may appear here):\n" + string.Join(Environment.NewLine, ports));
+    return;
+}
+if (!string.IsNullOrWhiteSpace(options.ProbePort))
+{
+    HardwareProbeResult result;
+    try
+    {
+        result = HardwareProbe.Run(options.ProbePort!, options.BaudRate);
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException or ArgumentException or InvalidOperationException)
+    {
+        result = HardwareProbeResult.Failed(options.ProbePort!, options.BaudRate, ex.Message);
+    }
+    HardwareEventLog.Append(result);
+    Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true }));
+    if (!result.AdapterResponded) Environment.ExitCode = 2;
     return;
 }
 if (options.SelfTest || options.Simulate)
@@ -132,7 +151,7 @@ static string ReadSecret()
     return new string(chars.ToArray());
 }
 
-internal sealed record Options(bool ListPorts, bool SelfTest, bool Simulate, bool Pair, Guid? DeviceId, string? Port, string? ApiBase, int BaudRate, TimeSpan Interval)
+internal sealed record Options(bool ListPorts, bool JsonOutput, string? ProbePort, bool SelfTest, bool Simulate, bool Pair, Guid? DeviceId, string? Port, string? ApiBase, int BaudRate, TimeSpan Interval)
 {
     public static Options Parse(string[] args)
     {
@@ -141,7 +160,7 @@ internal sealed record Options(bool ListPorts, bool SelfTest, bool Simulate, boo
         Guid? id = Guid.TryParse(Get("--device-id"), out var parsed) ? parsed : null;
         var baud = int.TryParse(Get("--baud"), out var b) && b is >= 1200 and <= 921600 ? b : 38400;
         var intervalMs = int.TryParse(Get("--interval-ms"), out var ms) && ms is >= 1000 and <= 60000 ? ms : 2000;
-        return new Options(Has("--list-ports"), Has("--self-test"), Has("--simulate"), Has("--pair"), id,
+        return new Options(Has("--list-ports"), Has("--json"), Get("--probe-port"), Has("--self-test"), Has("--simulate"), Has("--pair"), id,
             Get("--port"), Get("--api") ?? "http://127.0.0.1:5080", baud, TimeSpan.FromMilliseconds(intervalMs));
     }
 }
