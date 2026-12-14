@@ -1,0 +1,72 @@
+# AxonDrive Edge Gateway (Bluetooth ELM327 / Windows)
+
+This first edge release targets Windows Bluetooth Classic adapters that expose a Serial Port Profile (SPP) virtual COM port. It uses the existing AxonDrive device gateway routes:
+
+- `POST /api/device-gateway/{deviceId}/pair`
+- `POST /api/device-gateway/{deviceId}/heartbeat`
+- `POST /api/device-gateway/{deviceId}/telemetry`
+
+The gateway is read-only. It does not send Mode 04 (clear DTC), actuator, coding, or ECU write commands.
+
+## Build
+
+From the AxonDrive repository root:
+
+```powershell
+dotnet sln AxonDrive.slnx add edge/AxonDrive.EdgeGateway/AxonDrive.EdgeGateway.csproj
+dotnet restore edge/AxonDrive.EdgeGateway/AxonDrive.EdgeGateway.csproj
+dotnet build edge/AxonDrive.EdgeGateway/AxonDrive.EdgeGateway.csproj
+```
+
+## Before a physical adapter is purchased
+
+```powershell
+dotnet run --project edge/AxonDrive.EdgeGateway -- --self-test
+```
+
+The self-test uses a software ELM327 response simulator. It never connects to a vehicle and never uploads synthetic data as physical telemetry.
+
+## Discover Bluetooth COM ports
+
+Pair the adapter in Windows Settings first, then:
+
+```powershell
+dotnet run --project edge/AxonDrive.EdgeGateway -- --list-ports
+```
+
+Windows Bluetooth SPP devices generally expose an outgoing COM port. Use the outgoing port shown in Device Manager or Bluetooth COM Ports settings.
+
+## Provision and pair an OBD gateway
+
+1. Start the AxonDrive API in Development on `http://127.0.0.1:5080`.
+2. In AxonDrive Connectivity, provision a device with type `ObdGateway` for an eligible vehicle.
+3. Copy the one-time device ID and pairing code.
+4. Pair the gateway. The code is read without echo and the returned device token is protected using Windows DPAPI for the current Windows user.
+
+```powershell
+dotnet run --project edge/AxonDrive.EdgeGateway -- --pair --device-id YOUR-DEVICE-GUID --api http://127.0.0.1:5080
+```
+
+## Connect to the adapter
+
+```powershell
+dotnet run --project edge/AxonDrive.EdgeGateway -- --port COM7 --baud 38400 --device-id YOUR-DEVICE-GUID --api http://127.0.0.1:5080
+```
+
+If the adapter does not respond, try the baud rate specified by its seller/manufacturer (common serial settings vary by adapter). Do not assume every product advertised as ELM327 V2.1 implements the full command set.
+
+## Data and limitations
+
+- Discovers supported PID blocks before requesting live values.
+- Reads supported engine load, coolant temperature, RPM, speed, intake temperature, MAF, throttle and control-module voltage.
+- Reads confirmed (Mode 03) and pending (Mode 07) DTCs. When both scans return valid positive responses, sends a complete scan with the same telemetry sequence so the existing Diagnostics module can persist it.
+- Sends only the existing AxonDrive telemetry fields: speed, RPM, coolant and control-module voltage.
+- Stores the device token encrypted with Windows DPAPI under the current Windows user profile.
+- Stores sequence state and a bounded 5,000-sample JSONL offline queue under `%LOCALAPPDATA%\AxonDrive\EdgeGateway`.
+- Reconciles uncertain HTTP retries against the authenticated heartbeat sequence before replaying a sample.
+- Uses UTC timestamps in the gateway output. The server records its own receive timestamp.
+- Physical readings are only as reliable as the adapter, ECU, vehicle protocol and PID implementation.
+- DTC scans are attached to telemetry only when both Mode 03 and Mode 07 return valid responses. A timeout or `NO DATA` is not treated as an empty/all-clear scan.
+- The simulator is local-only. It cannot be paired to an `ObdGateway` device and cannot upload synthetic readings.
+
+For a remote API host, use HTTPS. The current development backend intentionally accepts plain HTTP only from loopback clients.

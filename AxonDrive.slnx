@@ -3,6 +3,9 @@
   <Folder Name="/backend/">
     <Project Path="backend/AxonDrive.API/AxonDrive.API.csproj" />
   </Folder>
+  <Folder Name="/edge/">
+    <Project Path="edge/AxonDrive.EdgeGateway/AxonDrive.EdgeGateway.csproj" />
+  </Folder>
   <Project Path="backend/AxonDrive.Application/AxonDrive.Application.csproj" />
   <Project Path="backend/AxonDrive.Infrastructure/AxonDrive.Infrastructure.csproj" />
   <Project Path="legacy/FleetPro.WPF/FleetPro.WPF.csproj" />
